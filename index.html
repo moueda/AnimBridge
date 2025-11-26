@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AnimBridge Ultimate - AE Text Animator Tool</title>
+    <style>
+        :root {
+            --bg-dark: #1e1e1e;
+            --panel-bg: #252526;
+            --sidebar-bg: #333333;
+            --text-main: #cccccc;
+            --text-active: #ffffff;
+            --accent: #0e639c; /* VSCode Blue like */
+            --accent-hover: #1177bb;
+            --border: #3e3e42;
+            --input-bg: #3c3c3c;
+            --tab-inactive: #2d2d2d;
+            
+            /* Tab Colors */
+            --c-entrance: #4caf50;
+            --c-exit: #f44336;
+            --c-elastic: #e91e63;
+            --c-loop: #00bcd4;
+            --c-typo: #ff9800;
+            --c-color: #9c27b0;
+            --c-rhythm: #ffeb3b;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            font-family: "Segoe UI", "Meiryo", sans-serif;
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            font-size: 11px;
+            user-select: none;
+        }
+
+        /* --- レイアウト --- */
+        .app-container {
+            display: flex;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 1. 左サイドバー (タブ) */
+        .sidebar {
+            width: 50px;
+            background-color: var(--sidebar-bg);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-top: 10px;
+            border-right: 1px solid var(--border);
+            z-index: 10;
+        }
+
+        .tab-btn {
+            width: 40px;
+            height: 40px;
+            margin-bottom: 8px;
+            border-radius: 4px;
+            border: none;
+            background: transparent;
+            color: #888;
+            cursor: pointer;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: 0.2s;
+            position: relative;
+        }
+        .tab-btn:hover { background-color: rgba(255,255,255,0.1); color: #fff; }
+        .tab-btn.active { background-color: rgba(255,255,255,0.2); color: #fff; box-shadow: inset 3px 0 0 var(--active-color); }
+        
+        .tab-label {
+            position: absolute;
+            left: 45px;
+            background: #000;
+            color: #fff;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 10px;
+            opacity: 0;
+            pointer-events: none;
+            transition: 0.2s;
+            white-space: nowrap;
+            z-index: 100;
+        }
+        .tab-btn:hover .tab-label { opacity: 1; left: 50px; }
+
+        /* 2. 中央 (プレビュー) */
+        .preview-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background-color: #111;
+            background-image: 
+                linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+            background-size: 20px 20px;
+            position: relative;
+        }
+
+        .stage {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            position: relative;
+        }
+
+        #previewText {
+            font-size: 64px;
+            font-weight: bold;
+            white-space: nowrap;
+            position: relative;
+            transform-style: preserve-3d;
+        }
+
+        .char-span {
+            display: inline-block;
+            transform-style: preserve-3d;
+            backface-visibility: hidden;
+            position: relative;
+            /* Default styles for reset */
+            transform: perspective(500px); 
+        }
+
+        /* タイムライン */
+        .timeline-bar {
+            height: 36px;
+            background-color: var(--panel-bg);
+            border-top: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            padding: 0 10px;
+            gap: 10px;
+        }
+        .play-btn {
+            background: none;
+            border: 1px solid #555;
+            color: #ddd;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+        }
+        .play-btn:hover { background-color: #444; }
+
+        /* Loop Button Style */
+        .loop-btn {
+            background: none;
+            border: 1px solid transparent;
+            color: #666;
+            width: 24px;
+            height: 24px;
+            border-radius: 4px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            transition: 0.2s;
+        }
+        .loop-btn:hover { color: #aaa; }
+        .loop-btn.active { color: var(--accent); background-color: rgba(14, 99, 156, 0.2); border-color: rgba(14, 99, 156, 0.3); }
+        
+        input[type="range"].scrubber {
+            flex: 1;
+            height: 4px;
+            background: #444;
+            border-radius: 2px;
+            appearance: none;
+        }
+        input[type="range"].scrubber::-webkit-slider-thumb {
+            appearance: none;
+            width: 10px; height: 10px;
+            border-radius: 50%;
+            background: var(--accent);
+            cursor: pointer;
+        }
+
+        /* 3. 右サイドバー (パラメータ) */
+        .controls-area {
+            width: 300px;
+            background-color: var(--panel-bg);
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel-header {
+            padding: 10px;
+            font-weight: bold;
+            font-size: 12px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .panel-header-icon { width: 10px; height: 10px; border-radius: 50%; }
+
+        .scroll-content {
+            flex: 1;
+            overflow-y: auto;
+            padding-bottom: 20px;
+        }
+
+        /* セクション */
+        .section-title {
+            background-color: #2d2d2d;
+            padding: 6px 10px;
+            font-weight: bold;
+            font-size: 10px;
+            color: #aaa;
+            border-top: 1px solid var(--border);
+            border-bottom: 1px solid var(--border);
+            margin-top: -1px; /* collapse borders */
+        }
+        .control-group { padding: 10px; }
+
+        /* コントロール行 */
+        .row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+            justify-content: space-between;
+        }
+        .row label { width: 80px; color: #999; }
+        .row.sub-label label { padding-left: 10px; font-size: 10px; width: 70px; }
+
+        .inputs { flex: 1; display: flex; align-items: center; gap: 5px; }
+        
+        input[type="text"], input[type="number"], select {
+            background-color: var(--input-bg);
+            border: 1px solid var(--border);
+            color: #eee;
+            padding: 2px 4px;
+            border-radius: 2px;
+            font-size: 11px;
+        }
+        input[type="number"] { width: 40px; }
+        input[type="text"] { flex: 1; }
+        select { flex: 1; }
+        
+        input[type="range"] {
+            flex: 1; height: 2px; background: #555; appearance: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            appearance: none; width: 10px; height: 10px; border-radius: 50%; background: #888; cursor: pointer;
+        }
+        input[type="color"] {
+            width: 20px; height: 20px; border: none; padding: 0; background: none; cursor: pointer;
+        }
+
+        /* Footer Area */
+        .footer {
+            padding: 15px;
+            border-top: 1px solid var(--border);
+            background-color: #222;
+        }
+        .btn-group {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        .btn-sub {
+            flex: 1;
+            padding: 6px;
+            background-color: #383838;
+            color: #ccc;
+            border: 1px solid #484848;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 10px;
+        }
+        .btn-sub:hover { background-color: #444; color: #fff; }
+
+        .btn-dl {
+            width: 100%;
+            padding: 10px;
+            background-color: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .btn-dl:hover { background-color: var(--accent-hover); }
+
+        .hidden { display: none !important; }
+
+    </style>
+</head>
+<body>
+
+<!-- Hidden File Input for Loading -->
+<input type="file" id="fileInput" accept=".json" style="display:none;">
+
+<div class="app-container">
+    <!-- サイドバー (Tab) -->
+    <div class="sidebar">
+        <button class="tab-btn active" data-tab="ENTRANCE" style="--active-color: var(--c-entrance)">
+            ⤵<span class="tab-label">入場 (Entrance)</span>
+        </button>
+        <button class="tab-btn" data-tab="EXIT" style="--active-color: var(--c-exit)">
+            ⤴<span class="tab-label">退場 (Exit)</span>
+        </button>
+        <button class="tab-btn" data-tab="ELASTIC" style="--active-color: var(--c-elastic)">
+            ★<span class="tab-label">弾性 (Elastic)</span>
+        </button>
+        <button class="tab-btn" data-tab="LOOP" style="--active-color: var(--c-loop)">
+            ∞<span class="tab-label">ループ (Loop)</span>
+        </button>
+        <button class="tab-btn" data-tab="TYPO" style="--active-color: var(--c-typo)">
+            T<span class="tab-label">文字送り (Typo)</span>
+        </button>
+        <button class="tab-btn" data-tab="COLOR" style="--active-color: var(--c-color)">
+            🎨<span class="tab-label">色 (Color)</span>
+        </button>
+        <button class="tab-btn" data-tab="RHYTHM" style="--active-color: var(--c-rhythm)">
+            ♬<span class="tab-label">リズム (Rhythm)</span>
+        </button>
+    </div>
+
+    <!-- プレビュー -->
+    <div class="preview-area">
+        <div class="stage">
+            <div id="previewText">AnimBridge</div>
+        </div>
+        <div class="timeline-bar">
+            <button id="playBtn" class="play-btn" title="再生/一時停止">▶</button>
+            <button id="loopBtn" class="loop-btn" title="ループ再生">🔁</button>
+            <input type="range" id="timeSlider" class="scrubber" min="0" max="100" value="0">
+            <span id="timeDisplay" style="width:30px; text-align:right; font-family:monospace;">0%</span>
+        </div>
+    </div>
+
+    <!-- パラメータ -->
+    <div class="controls-area">
+        <div class="panel-header">
+            <div id="headerIcon" class="panel-header-icon" style="background: var(--c-entrance)"></div>
+            <span id="headerTitle">入場 (Entrance)</span>
+        </div>
+
+        <div class="scroll-content">
+            <!-- 共通: テキスト -->
+            <div class="section-title">共通設定</div>
+            <div class="control-group">
+                <div class="row">
+                    <label>テキスト</label>
+                    <div class="inputs"><input type="text" id="inpText" value="AnimBridge"></div>
+                </div>
+            </div>
+
+            <!-- Dynamic Content Container -->
+            <div id="dynamicControls"></div>
+            
+            <!-- Hidden Templates for JS to clone -->
+            <div id="templates" style="display:none;">
+                
+                <!-- TMPL: TRANSFORMS (Ent, Exit, Elast, Loop) -->
+                <div data-tmpl="transforms">
+                    <div class="section-title">トランスフォーム</div>
+                    <div class="control-group">
+                        <div class="row"><label>位置 (Pos)</label><div class="inputs">X<input type="number" data-key="posX" value="0"> Y<input type="number" data-key="posY" value="50"></div></div>
+                        <div class="row"><label>スケール %</label><div class="inputs"><input type="range" min="0" max="200" value="0" data-key="scale"><input type="number" data-key="scale" value="0"></div></div>
+                        <div class="row"><label>回転</label><div class="inputs"><input type="range" min="-180" max="180" value="0" data-key="rot"><input type="number" data-key="rot" value="0"></div></div>
+                        <div class="row"><label>不透明度 %</label><div class="inputs"><input type="range" min="0" max="100" value="0" data-key="op"><input type="number" data-key="op" value="0"></div></div>
+                        <div class="row"><label>傾斜 (Skew)</label><div class="inputs"><input type="number" data-key="skew" value="0"> 軸 <input type="number" data-key="skewAxis" value="0"></div></div>
+                        <div class="row"><label>字送り</label><div class="inputs"><input type="number" data-key="track" value="0"></div></div>
+                    </div>
+                </div>
+
+                <!-- TMPL: BASIC ANIM (Ent, Exit) -->
+                <div data-tmpl="basicAnim">
+                    <div class="section-title">基本アニメーション</div>
+                    <div class="control-group">
+                        <div class="row"><label>時間 (秒)</label><div class="inputs"><input type="number" data-key="duration" value="1.0" step="0.1"> 秒</div></div>
+                        <div class="row"><label>イーズ (低)</label><div class="inputs"><input type="number" data-key="easeL" value="0">%</div></div>
+                        <div class="row"><label>イーズ (高)</label><div class="inputs"><input type="number" data-key="easeH" value="0">%</div></div>
+                        <div class="row"><label>シェイプ</label>
+                            <div class="inputs">
+                                <select data-key="shape">
+                                    <option value="SQUARE">矩形 (Square)</option>
+                                    <option value="RAMP_UP" selected>上へ傾斜 (Ramp Up)</option>
+                                    <option value="RAMP_DOWN">下へ傾斜 (Ramp Down)</option>
+                                    <option value="TRIANGLE">三角形 (Triangle)</option>
+                                    <option value="ROUND">丸型 (Round)</option>
+                                    <option value="SMOOTH">スムーズ (Smooth)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row"><label>ランダム</label><div class="inputs"><input type="checkbox" data-key="random"> 順序をランダム化</div></div>
+                    </div>
+                </div>
+
+                <!-- TMPL: ELASTIC -->
+                <div data-tmpl="elastic">
+                    <div class="section-title">物理設定 (Physics)</div>
+                    <div class="control-group">
+                        <div class="row"><label>振動数</label><div class="inputs"><input type="range" min="0.1" max="10" step="0.1" data-key="freq" value="3"><input type="number" data-key="freq" value="3"></div></div>
+                        <div class="row"><label>減衰</label><div class="inputs"><input type="range" min="1" max="20" step="0.5" data-key="decay" value="5"><input type="number" data-key="decay" value="5"></div></div>
+                        <div class="row"><label>遅延</label><div class="inputs"><input type="number" data-key="delay" value="0.05" step="0.01"> 秒/文字</div></div>
+                    </div>
+                </div>
+
+                <!-- TMPL: LOOP -->
+                <div data-tmpl="loop">
+                    <div class="section-title">ループ設定</div>
+                    <div class="control-group">
+                        <div class="row"><label>速度</label><div class="inputs"><input type="number" data-key="speed" value="1.0" step="0.1"></div></div>
+                        <div class="row"><label>タイプ</label>
+                            <div class="inputs">
+                                <select data-key="loopType">
+                                    <option value="SINE">サイン波 (ゆらゆら)</option>
+                                    <option value="WIGGLE">ウィグル (ガタガタ)</option>
+                                    <option value="PULSE">パルス (強弱)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row"><label>ズレ</label><div class="inputs"><input type="number" data-key="offset" value="0.2" step="0.1"></div></div>
+                    </div>
+                </div>
+
+                <!-- TMPL: TYPO -->
+                <div data-tmpl="typo">
+                    <div class="section-title">タイプライター設定</div>
+                    <div class="control-group">
+                        <div class="row"><label>モード</label>
+                            <div class="inputs">
+                                <select data-key="typoMode">
+                                    <option value="TYPE">タイプライター</option>
+                                    <option value="FADE">フェード (文字毎)</option>
+                                    <option value="WIPE">ワイプ</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row"><label>単位</label>
+                            <div class="inputs">
+                                <select data-key="basedOn">
+                                    <option value="CHARS">文字 (Characters)</option>
+                                    <option value="WORDS">単語 (Words)</option>
+                                    <option value="LINES">行 (Lines)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row"><label>速度</label><div class="inputs"><input type="number" data-key="duration" value="2.0"> 秒 (全体)</div></div>
+                        <div class="row"><label>カーソル</label><div class="inputs"><input type="checkbox" data-key="cursor"> 表示 (擬似)</
+                        </div></div>
+                    </div>
+                </div>
+
+                <!-- TMPL: COLOR -->
+                <div data-tmpl="color">
+                    <div class="section-title">色アニメーション</div>
+                    <div class="control-group">
+                        <div class="row"><label>塗り</label><div class="inputs"><input type="color" data-key="fillColor" value="#ff0000"> <input type="checkbox" data-key="useFill" checked> 有効</div></div>
+                        <div class="row"><label>線</label><div class="inputs"><input type="color" data-key="strokeColor" value="#ffffff"> <input type="checkbox" data-key="useStroke"> 有効</div></div>
+                        <div class="row"><label>線幅</label><div class="inputs"><input type="number" data-key="strokeWidth" value="2"> px</div></div>
+                        <div class="row"><label>モード</label>
+                            <div class="inputs">
+                                <select data-key="colorMode">
+                                    <option value="SOLID">単色変化</option>
+                                    <option value="RAINBOW">レインボー (ループ)</option>
+                                    <option value="FLICKER">明滅 (フリッカー)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row"><label>速度</label><div class="inputs"><input type="number" data-key="speed" value="1.0"></div></div>
+                    </div>
+                </div>
+
+                <!-- TMPL: RHYTHM -->
+                <div data-tmpl="rhythm">
+                    <div class="section-title">リズムモーション</div>
+                    <div class="control-group">
+                        <div class="row"><label>動き</label>
+                            <div class="inputs">
+                                <select data-key="rhythmType">
+                                    <option value="BOUNCE">バウンス (跳ねる)</option>
+                                    <option value="HEARTBEAT">鼓動 (スケール)</option>
+                                    <option value="SHAKE">シェイク (振る)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row"><label>BPM</label><div class="inputs"><input type="number" data-key="bpm" value="120"> (テンポ)</div></div>
+                        <div class="row"><label>強さ</label><div class="inputs"><input type="number" data-key="amp" value="50"></div></div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <div class="footer">
+            <div class="btn-group">
+                <button id="btnSave" class="btn-sub">プリセット保存 (.json)</button>
+                <button id="btnLoad" class="btn-sub">プリセット読込</button>
+            </div>
+            <label style="display:block; margin-bottom:5px; color:#888;">
+                <input type="checkbox" id="chkFFX" checked> .ffx (プリセット) も保存
+            </label>
+            <button id="btnDownload" class="btn-dl">スクリプトをダウンロード (.jsx)</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    /* --- SYSTEM --- */
+    const CONFIG = {
+        ENTRANCE: { tmpls: ['basicAnim', 'transforms'], color: 'var(--c-entrance)', title: '入場 (Entrance)' },
+        EXIT:     { tmpls: ['basicAnim', 'transforms'], color: 'var(--c-exit)', title: '退場 (Exit)' },
+        ELASTIC:  { tmpls: ['elastic', 'transforms'],   color: 'var(--c-elastic)', title: '弾性 (Elastic)' },
+        LOOP:     { tmpls: ['loop', 'transforms'],      color: 'var(--c-loop)', title: 'ループ (Loop)' },
+        TYPO:     { tmpls: ['typo'],                    color: 'var(--c-typo)', title: '文字送り (Typo)' },
+        COLOR:    { tmpls: ['color'],                   color: 'var(--c-color)', title: '色 (Color)' },
+        RHYTHM:   { tmpls: ['rhythm'],                  color: 'var(--c-rhythm)', title: 'リズム (Rhythm)' }
+    };
+
+    // Default States
+    let state = {
+        activeTab: 'ENTRANCE',
+        text: 'AnimBridge',
+        loopPreview: false,
+        // Shared Params defaults
+        posX: 0, posY: 50, scale: 0, rot: 0, op: 0, skew: 0, skewAxis: 0, track: 0,
+        duration: 1.0, easeL: 0, easeH: 0, shape: 'RAMP_UP', random: false,
+        freq: 3, decay: 5, delay: 0.05,
+        speed: 1.0, loopType: 'SINE', offset: 0.2,
+        typoMode: 'TYPE', basedOn: 'CHARS', cursor: false,
+        fillColor: '#ff0000', strokeColor: '#ffffff', useFill: true, useStroke: false, strokeWidth: 2, colorMode: 'SOLID',
+        rhythmType: 'BOUNCE', bpm: 120, amp: 20
+    };
+
+    // Animation Engine
+    let anim = { playing: false, t: 0, startTs: 0, dur: 1000, req: null };
+
+    // DOM References
+    const dom = {
+        previewText: document.getElementById('previewText'),
+        dynamic: document.getElementById('dynamicControls'),
+        templates: document.getElementById('templates'),
+        headerIcon: document.getElementById('headerIcon'),
+        headerTitle: document.getElementById('headerTitle'),
+        timeSlider: document.getElementById('timeSlider'),
+        timeDisplay: document.getElementById('timeDisplay'),
+        btnPlay: document.getElementById('playBtn'),
+        btnLoop: document.getElementById('loopBtn'),
+        fileInput: document.getElementById('fileInput')
+    };
+
+    /* --- INITIALIZATION --- */
+    function init() {
+        // Bind Tab Clicks
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+        });
+
+        // Common Text Input
+        document.getElementById('inpText').addEventListener('input', e => {
+            state.text = e.target.value;
+            renderText();
+        });
+
+        // Playback
+        dom.btnPlay.addEventListener('click', togglePlay);
+        dom.btnLoop.addEventListener('click', toggleLoop);
+        
+        dom.timeSlider.addEventListener('input', e => {
+            anim.t = parseInt(e.target.value) / 100;
+            if(anim.playing) stopAnim();
+            updatePreview();
+        });
+
+        // Download Script
+        document.getElementById('btnDownload').addEventListener('click', downloadScript);
+
+        // Save/Load Preset
+        document.getElementById('btnSave').addEventListener('click', savePreset);
+        document.getElementById('btnLoad').addEventListener('click', () => dom.fileInput.click());
+        dom.fileInput.addEventListener('change', loadPreset);
+
+        // Start
+        switchTab('ENTRANCE');
+        renderText();
+        startLoop(); // Main render loop
+    }
+
+    /* --- PRESET FUNCTIONS --- */
+    function savePreset() {
+        const data = JSON.stringify(state, null, 2);
+        const blob = new Blob([data], {type: 'application/json'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `AnimBridge_${state.activeTab}_Preset.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    function loadPreset(e) {
+        const file = e.target.files[0];
+        if(!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+            try {
+                const loaded = JSON.parse(evt.target.result);
+                // Merge loaded state
+                state = { ...state, ...loaded };
+                
+                // Refresh UI
+                document.getElementById('inpText').value = state.text;
+                renderText();
+                switchTab(state.activeTab);
+                
+                // Reset Anim
+                stopAnim();
+                anim.t = 0;
+                updatePreview();
+                updateTimelineUI();
+
+            } catch(err) {
+                alert("プリセット読み込みエラー: " + err);
+            }
+        };
+        reader.readAsText(file);
+        // Reset input so same file can be selected again
+        e.target.value = ''; 
+    }
+
+    /* --- TAB SWITCHING --- */
+    function switchTab(tabKey) {
+        state.activeTab = tabKey;
+        
+        // Update Sidebar UI
+        document.querySelectorAll('.tab-btn').forEach(b => {
+            b.classList.toggle('active', b.dataset.tab === tabKey);
+        });
+
+        // Update Header
+        const conf = CONFIG[tabKey];
+        dom.headerIcon.style.background = conf.color;
+        dom.headerTitle.textContent = conf.title;
+
+        // Build Controls
+        dom.dynamic.innerHTML = '';
+        conf.tmpls.forEach(tmplName => {
+            const clone = dom.templates.querySelector(`[data-tmpl="${tmplName}"]`).cloneNode(true);
+            dom.dynamic.appendChild(clone);
+        });
+
+        // Bind Inputs in new controls
+        dom.dynamic.querySelectorAll('input, select').forEach(el => {
+            const key = el.dataset.key;
+            if(!key) return;
+
+            // Set initial value from state
+            if(el.type === 'checkbox') el.checked = state[key];
+            else el.value = state[key];
+
+            // Bind change
+            el.addEventListener('input', e => {
+                const val = e.target.type === 'checkbox' ? e.target.checked : 
+                            (e.target.type === 'number' || e.target.type === 'range') ? parseFloat(e.target.value) : e.target.value;
+                state[key] = val;
+                
+                // Link range/number pairs
+                if(e.target.type === 'range') {
+                    const sib = el.nextElementSibling;
+                    if(sib && sib.dataset.key === key) sib.value = val;
+                }
+                if(e.target.type === 'number') {
+                    const sib = el.previousElementSibling;
+                    if(sib && sib.dataset.key === key) sib.value = val;
+                }
+
+                updatePreview();
+            });
+        });
+
+        // Reset Animation Params for preview feel
+        stopAnim();
+        anim.t = 0;
+        updatePreview();
+    }
+
+    /* --- PREVIEW ENGINE --- */
+    let spans = [];
+    function renderText() {
+        dom.previewText.innerHTML = '';
+        spans = [];
+        state.text.split('').forEach(char => {
+            const s = document.createElement('span');
+            s.className = 'char-span';
+            s.textContent = char === ' ' ? '\u00A0' : char;
+            dom.previewText.appendChild(s);
+            spans.push(s);
+        });
+    }
+
+    function startLoop() {
+        requestAnimationFrame(loop);
+    }
+    
+    function loop(now) {
+        if(anim.playing) {
+            let elap = (now - anim.startTs) / 1000;
+            // Est duration
+            let totalT = state.activeTab === 'ELASTIC' ? (spans.length * state.delay + 2) : state.duration;
+            const isContinuous = ['LOOP', 'RHYTHM', 'COLOR'].includes(state.activeTab);
+            
+            if(isContinuous) totalT = 10; // Base loop duration
+
+            let p = elap / totalT;
+            
+            // Loop Logic
+            if(p >= 1) {
+                if (state.loopPreview || isContinuous) {
+                    // Loop back
+                    anim.startTs = now;
+                    p = 0;
+                } else {
+                    // Stop
+                    p = 1; 
+                    stopAnim();
+                }
+            }
+            
+            anim.t = p;
+        }
+        
+        updatePreview();
+        updateTimelineUI();
+        requestAnimationFrame(loop);
+    }
+
+    function togglePlay() {
+        if(anim.playing) stopAnim();
+        else {
+            anim.playing = true;
+            anim.startTs = performance.now() - (anim.t * (state.activeTab === 'ELASTIC' ? spans.length : state.duration) * 1000); // Resume
+            dom.btnPlay.textContent = '❚❚';
+        }
+    }
+    
+    function toggleLoop() {
+        state.loopPreview = !state.loopPreview;
+        dom.btnLoop.classList.toggle('active', state.loopPreview);
+        if(anim.t >= 1 && state.loopPreview) {
+             // Restart immediately if finished
+             anim.t = 0;
+             togglePlay();
+        }
+    }
+
+    function stopAnim() {
+        anim.playing = false;
+        dom.btnPlay.textContent = '▶';
+    }
+    function updateTimelineUI() {
+        dom.timeSlider.value = anim.t * 100;
+        dom.timeDisplay.textContent = Math.round(anim.t * 100) + '%';
+    }
+
+    function updatePreview() {
+        const T = anim.t; // 0 to 1
+        const tab = state.activeTab;
+
+        spans.forEach((span, i) => {
+            let tr = { x:0, y:0, sc:100, r:0, o:100, col:null };
+            let amt = 0; // Effect amount 0 to 1
+
+            // --- CALC AMOUNT BASED ON TAB ---
+            if(tab === 'ENTRANCE' || tab === 'EXIT') {
+                // Range Selector Simulation
+                let progress = T; 
+                let idxPct = i / (spans.length - 1 || 1);
+                
+                // Simulating Offset -100 to 100 with Range
+                // Visual approx: A window moving across.
+                let windowSize = 0.5; // Arbitrary for visualization
+                let center = progress * (1 + windowSize) - (windowSize/2);
+                
+                // For Entrance: We want 1 -> 0.
+                // For Exit: We want 0 -> 1.
+                
+                // Simple linear wipe for preview speed
+                let pos = progress; 
+                if (state.random) pos = progress; // Random order sim not perfect here without shuffle
+                
+                // Simple threshold logic for crisp preview
+                // Entrance: Start Hidden (Amt 1), Become Visible (Amt 0)
+                // Threshold moves 0 -> 1.
+                // If idxPct > threshold, Amt 1.
+                
+                let threshold = progress * 1.2 - 0.1; // -0.1 to 1.1
+                
+                if(tab === 'ENTRANCE') {
+                     // Start 1 (Hidden), End 0 (Visible)
+                     if(idxPct >= threshold) amt = 1; else amt = 0;
+                } else {
+                     // Exit: Start 0 (Visible), End 1 (Hidden)
+                     if(idxPct <= threshold) amt = 1; else amt = 0;
+                }
+                
+                // Shape smoothing (Ramp Up default)
+                if(state.shape !== 'SQUARE') {
+                    // Soften the edge
+                    let dist = idxPct - threshold;
+                    if(tab === 'ENTRANCE') {
+                         amt = Math.min(1, Math.max(0, dist * 5 + 0.5));
+                    } else {
+                         amt = Math.min(1, Math.max(0, 1 - (dist * 5 + 0.5)));
+                    }
+                }
+            }
+
+            else if(tab === 'ELASTIC') {
+                let delay = i * state.delay;
+                let tLocal = (T * ((spans.length * state.delay) + 2)) - delay; // Real time
+                if(tLocal < 0) amt = 1; // Before start, held at Prop value
+                else {
+                     // Decay from 1 to 0
+                     let raw = Math.exp(-state.decay * tLocal) * Math.cos(state.freq * Math.PI * 2 * tLocal);
+                     amt = raw;
+                }
+            }
+
+            else if(tab === 'LOOP') {
+                let tReal = T * 10; // 10 sec loop
+                let offset = i * state.offset;
+                let val = 0;
+                if(state.loopType === 'SINE') val = Math.sin(tReal * state.speed + offset);
+                else if(state.loopType === 'WIGGLE') val = Math.sin(tReal * state.speed * 2.5 + offset) * 0.5 + Math.cos(tReal*0.9);
+                amt = val; // -1 to 1
+            }
+
+            else if(tab === 'RHYTHM') {
+                 // Pulse based on BPM
+                 let bps = state.bpm / 60;
+                 let tReal = T * 10;
+                 let beat = (tReal * bps) % 1; // 0 to 1 per beat
+                 // Spike at 0
+                 amt = Math.max(0, 1 - beat * 4); // Simple decay
+                 if(state.rhythmType === 'SHAKE') amt = (Math.random()-0.5) * amt;
+            }
+            
+            else if (tab === 'TYPO') {
+                // Typewriter sim
+                let idx = i;
+                let total = spans.length;
+                let cursor = Math.floor(T * (total + 1));
+                if(idx < cursor) amt = 0; else amt = 1; // 1=Hidden (Props applied)
+            }
+            
+            // --- APPLY PROPS ---
+            // Amt 1 = Full Prop application. Amt 0 = Original.
+            
+            // Scale (Default 100. Prop 0 -> Delta -100)
+            if(state.scale !== 0 || tab === 'LOOP') { // Guard
+                 // In loop, scale 100 means no change. Prop 120 means +/- 20?
+                 // Let's stick to standard: Val = Def + (Prop-Def)*Amt
+                 let target = state.scale;
+                 if(tab === 'LOOP') {
+                     // For Loop, Prop is Amplitude? No, Prop is Max Value.
+                     // If Prop 120, Def 100. Delta 20. Amt oscillates -1 to 1.
+                     // Res = 100 + 20 * sin. Correct.
+                 }
+                 tr.sc = 100 + (target - 100) * amt;
+            } else {
+                 // For standard tabs, scale input 0 means 0%.
+                 tr.sc = 100 + (state.scale - 100) * amt;
+            }
+
+            tr.x = state.posX * amt;
+            tr.y = state.posY * amt;
+            tr.r = state.rot * amt;
+            tr.o = 100 + (state.op - 100) * amt;
+            
+            if(tab === 'RHYTHM') {
+                if(state.rhythmType === 'BOUNCE') tr.y = -state.amp * amt;
+                if(state.rhythmType === 'HEARTBEAT') tr.sc = 100 + state.amp * amt;
+                if(state.rhythmType === 'SHAKE') tr.x = state.amp * amt;
+            }
+            
+            // Render CSS
+            span.style.transform = `translate(${tr.x}px, ${tr.y}px) rotate(${tr.r}deg) scale(${tr.sc/100})`;
+            span.style.opacity = Math.max(0, tr.o / 100);
+            
+            if(tab === 'COLOR') {
+                // Simple color cycle sim
+                if(state.colorMode === 'RAINBOW') {
+                    let hue = (T * 360 + i * 20) % 360;
+                    span.style.color = `hsl(${hue}, 100%, 50%)`;
+                } else if(state.useFill) {
+                    span.style.color = state.fillColor;
+                }
+                if(state.useStroke) {
+                    span.style.webkitTextStroke = `${state.strokeWidth}px ${state.strokeColor}`;
+                }
+            } else {
+                span.style.color = '#ccc';
+                span.style.webkitTextStroke = '0px transparent';
+            }
+        });
+    }
+
+    /* --- JSX GENERATION --- */
+    function downloadScript() {
+        const s = state;
+        const json = JSON.stringify(s); // Embed config
+
+        const script = `
+{
+    // AnimBridge Ultimate - ${s.activeTab}
+    var cfg = ${json};
+
+    function main() {
+        app.beginUndoGroup("AnimBridge: " + cfg.activeTab);
+        
+        var comp = app.project.activeItem;
+        if (!comp) { alert("コンポジションを開いてください (Open a composition)."); return; }
+        
+        var layer = comp.selectedLayers.length > 0 && comp.selectedLayers[0] instanceof TextLayer 
+                    ? comp.selectedLayers[0] : comp.layers.addText(cfg.text);
+        if(!layer.selected) layer.position.setValue([comp.width/2, comp.height/2]);
+
+        // Create Animator
+        var animator = layer.Text.Animators.addProperty("ADBE Text Animator");
+        animator.name = "AB_" + cfg.activeTab;
+        
+        // Add Props
+        var P = animator.Properties;
+        if(cfg.activeTab !== 'RHYTHM' && cfg.activeTab !== 'COLOR') {
+            if(cfg.posX !== 0 || cfg.posY !== 0) P.addProperty("ADBE Text Position").setValue([cfg.posX, cfg.posY, 0]);
+            if(cfg.scale !== 100) P.addProperty("ADBE Text Scale").setValue([cfg.scale, cfg.scale]);
+            if(cfg.rot !== 0) P.addProperty("ADBE Text Rotation").setValue(cfg.rot);
+            if(cfg.op !== 100) P.addProperty("ADBE Text Opacity").setValue(cfg.op);
+            if(cfg.track !== 0) P.addProperty("ADBE Text Tracking Amount").setValue(cfg.track);
+            if(cfg.skew !== 0) {
+                P.addProperty("ADBE Text Skew").setValue(cfg.skew);
+                P.addProperty("ADBE Text Skew Axis").setValue(cfg.skewAxis);
+            }
+        }
+
+        // Logic Switch
+        if(cfg.activeTab === 'ENTRANCE' || cfg.activeTab === 'EXIT') {
+            // Standard Range
+            var sel = animator.Selectors.addProperty("ADBE Text Selector");
+            var adv = sel.property("ADBE Text Range Advanced");
+            
+            // Shape
+            var shp = {SQUARE:1, RAMP_UP:2, RAMP_DOWN:3, TRIANGLE:4, ROUND:5, SMOOTH:6};
+            adv.property("ADBE Text Shape").setValue(shp[cfg.shape] || 2);
+            adv.property("ADBE Text Ease High").setValue(cfg.easeH);
+            adv.property("ADBE Text Ease Low").setValue(cfg.easeL);
+            adv.property("ADBE Text Randomize Order").setValue(cfg.random);
+            
+            var start = sel.property("ADBE Text Start");
+            var end = sel.property("ADBE Text End");
+            var offset = sel.property("ADBE Text Percent Offset");
+            
+            var t1 = layer.inPoint;
+            var t2 = t1 + cfg.duration;
+            
+            if(cfg.activeTab === 'ENTRANCE') {
+                // Props active (e.g. Opacity 0) -> Props inactive (Opacity 100)
+                // Offset -100 -> 100
+                offset.setValueAtTime(t1, -100);
+                offset.setValueAtTime(t2, 100);
+            } else {
+                // Exit: Visible -> Hidden
+                // Just invert time? Or Start 0->100
+                // Range 0-100.
+                t1 = layer.outPoint - cfg.duration;
+                t2 = layer.outPoint;
+                start.setValueAtTime(t1, 0);
+                start.setValueAtTime(t2, 100);
+            }
+            
+        } else if (cfg.activeTab === 'ELASTIC') {
+             // Physics Expr
+             if(animator.Selectors.numProperties > 0) animator.Selectors.property(1).remove();
+             var sel = animator.Selectors.addProperty("ADBE Text Expressible Selector");
+             var expr = "freq = " + cfg.freq + ";\\n" +
+                        "decay = " + cfg.decay + ";\\n" +
+                        "delay = " + cfg.delay + ";\\n" +
+                        "myIndex = textIndex - 1;\\n" +
+                        "t = time - (inPoint + myIndex * delay);\\n" +
+                        "if (t < 0) { 100; } else {\\n" +
+                        "  val = 100 * Math.exp(-decay*t) * Math.cos(freq*2*Math.PI*t);\\n" +
+                        "  val;\\n" +
+                        "}";
+             sel.property("ADBE Text Amount").expression = expr;
+             
+        } else if (cfg.activeTab === 'LOOP') {
+             // Wiggle / Sine
+             if(animator.Selectors.numProperties > 0) animator.Selectors.property(1).remove();
+             var sel = animator.Selectors.addProperty("ADBE Text Expressible Selector");
+             var expr = "speed = " + cfg.speed + ";\\n" +
+                        "offset = " + cfg.offset + ";\\n" +
+                        "val = 0;\\n" +
+                        "idx = textIndex * offset;\\n" +
+                        "if('" + cfg.loopType + "' == 'SINE') {\\n" +
+                        "  val = Math.sin(time*speed*Math.PI*2 + idx) * 100;\\n" +
+                        "} else if ('" + cfg.loopType + "' == 'WIGGLE') {\\n" +
+                        "  seedRandom(textIndex, true);\\n" +
+                        "  // Fake wiggle with noise\\n" +
+                        "  val = noise(time*speed + idx)*100*2;\\n" +
+                        "} else {\\n" +
+                        "  // Pulse\\n" +
+                        "  t = time*speed % 1;\\n" +
+                        "  val = (1-t)*100;\\n" +
+                        "}\\n" +
+                        "[val, val, val]";
+             sel.property("ADBE Text Amount").expression = expr;
+             
+        } else if (cfg.activeTab === 'TYPO') {
+             // Typewriter
+             var sel = animator.Selectors.addProperty("ADBE Text Selector");
+             var start = sel.property("ADBE Text Start");
+             var adv = sel.property("ADBE Text Range Advanced");
+             
+             // Based On
+             var baseMap = {CHARS:1, WORDS:2, LINES:3};
+             adv.property("ADBE Text Unit").setValue(baseMap[cfg.basedOn]);
+             
+             if(cfg.typoMode === 'TYPE') adv.property("ADBE Text Smoothness").setValue(0);
+             
+             start.setValueAtTime(layer.inPoint, 0);
+             start.setValueAtTime(layer.inPoint + cfg.duration, 100);
+             
+             // Set props for hidden state (Opacity 0 usually)
+             // If User set Scale 0, it behaves like pop-in type.
+             
+        } else if (cfg.activeTab === 'COLOR') {
+             // Fill / Stroke
+             if(cfg.useFill) {
+                 var f = P.addProperty("ADBE Text Fill Color");
+                 f.setValue(hexToRgb(cfg.fillColor));
+             }
+             if(cfg.useStroke) {
+                 var s = P.addProperty("ADBE Text Stroke Color");
+                 s.setValue(hexToRgb(cfg.strokeColor));
+                 P.addProperty("ADBE Text Stroke Width").setValue(cfg.strokeWidth);
+             }
+             
+             if(cfg.colorMode === 'RAINBOW') {
+                 // Loop HSL
+                 var sel = animator.Selectors.addProperty("ADBE Text Expressible Selector");
+                 sel.property("ADBE Text Amount").expression = "hsl = [(time*100 + textIndex*20)%360, 100, 50, 1]; [100,100,100]";
+                 // Note: Direct HSL assignment to Fill Color via Expression is better, 
+                 // but Selector Amount affects *how much* of Fill Color prop is applied.
+                 // Complex to do Rainbow via just Selector. 
+                 // Alternative: Apply Expression to Fill Color Property directly.
+                 if(cfg.useFill) {
+                     var fillProp = animator.Properties.property("ADBE Text Fill Color");
+                     fillProp.expression = "hslToRgb([(time*" + cfg.speed + "*100)%360, 1, 0.5, 1])";
+                 }
+             } else if (cfg.colorMode === 'FLICKER') {
+                 animator.Selectors.addProperty("ADBE Text Wiggly Selector");
+             }
+             
+        } else if (cfg.activeTab === 'RHYTHM') {
+             // Beat
+             var sel = animator.Selectors.addProperty("ADBE Text Expressible Selector");
+             var expr = "bpm = " + cfg.bpm + ";\\n" +
+                        "period = 60/bpm;\\n" +
+                        "t = time % period;\\n" +
+                        "amp = " + cfg.amp + ";\\n" +
+                        "val = linear(t, 0, 0.1, 100, 0); // Spike\\n" +
+                        "val * (amp/100)"; // Normalize
+             sel.property("ADBE Text Amount").expression = "[val, val, val]";
+             
+             // Props
+             if(cfg.rhythmType === 'BOUNCE') P.addProperty("ADBE Text Position").setValue([0, -100]);
+             if(cfg.rhythmType === 'HEARTBEAT') P.addProperty("ADBE Text Scale").setValue([120, 120]);
+             if(cfg.rhythmType === 'SHAKE') P.addProperty("ADBE Text Position").setValue([10, 0]);
+        }
+
+        app.endUndoGroup();
+        
+        // Helper: Hex to [r,g,b] 0-1
+        function hexToRgb(hex) {
+            var r = parseInt(hex.substring(1,3),16)/255;
+            var g = parseInt(hex.substring(3,5),16)/255;
+            var b = parseInt(hex.substring(5,7),16)/255;
+            return [r,g,b];
+        }
+
+        if(document.getElementById('chkFFX').checked) {
+            app.project.activeItem.selectedLayers = [];
+            layer.selected = true; animator.selected = true;
+            layer.savePreset(new File(Folder.desktop.fsName + "/AB_" + cfg.activeTab + ".ffx"));
+        }
+    }
+    main();
+}
+        `;
+        
+        const blob = new Blob([script], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `AnimBridge_${s.activeTab}.jsx`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+    }
+
+    init();
+</script>
+</body>
+</html>
